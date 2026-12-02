@@ -1,0 +1,184 @@
+# ==========================================
+# Build Outputs
+# ==========================================
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Aa]rtifacts/
+publish/
+out/
+
+# ==========================================
+# Visual Studio
+# ==========================================
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+*.sln.ide
+*.sln.iml
+*.DotSettings.user
+
+# ==========================================
+# Visual Studio Code
+# ==========================================
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+.history/
+
+# ==========================================
+# JetBrains Rider / ReSharper
+# ==========================================
+.idea/
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.sln.iml
+
+# ==========================================
+# NuGet Packages
+# ==========================================
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+
+# ==========================================
+# Testing and Code Coverage
+# ==========================================
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+coverage*.json
+coverage*.xml
+coverage*.info
+BenchmarkDotNet.Artifacts/
+TestResults/
+
+# ==========================================
+# Environment Variables and Secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+!.env.template
+
+secrets.json
+appsettings.Local.json
+appsettings.*.Local.json
+appsettings.Secrets.json
+
+*.pfx
+*.p12
+*.key
+*.pem
+
+# ==========================================
+# MCP Local Configuration
+# ==========================================
+.mcp.local.json
+mcp.local.json
+mcp.*.local.json
+.claude/settings.local.json
+
+# ==========================================
+# Logs and Diagnostics
+# ==========================================
+[Ll]ogs/
+*.log
+*.dmp
+*.stackdump
+*.trace
+*.etl
+
+# ==========================================
+# Temporary and Cache Files
+# ==========================================
+*.tmp
+*.temp
+*.cache
+*.bak
+*.swp
+*.swo
+*~
+.cache/
+.tmp/
+temp/
+
+# ==========================================
+# Local Databases
+# ==========================================
+*.mdf
+*.ldf
+*.ndf
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ==========================================
+# Azure and Local Emulators
+# ==========================================
+local.settings.json
+.azure/
+.azurite/
+__azurite_db*__.json
+__blobstorage__/
+__queuestorage__/
+__tablestorage__/
+*.publishsettings
+*.pubxml.user
+
+# ==========================================
+# Docker
+# ==========================================
+docker-compose.override.yml
+docker-compose.local.yml
+.docker/
+
+# ==========================================
+# Frontend Dependencies
+# ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==========================================
+# Operating System Files
+# ==========================================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ==========================================
+# Profiling and Analysis
+# ==========================================
+*.psess
+*.vsp
+*.vspx
+*.sap
+.sonarqube/
+.scannerwork/
