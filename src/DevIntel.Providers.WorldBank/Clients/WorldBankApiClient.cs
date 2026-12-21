@@ -82,17 +82,20 @@ public sealed class WorldBankApiClient
         string indicatorCode,
         CancellationToken cancellationToken = default)
     {
-        var code = ValidateIndicatorCode(indicatorCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(indicatorCode);
 
-        var result =
-            await GetAllPagesAsync<WorldBankIndicator>(
-                $"indicator/{code}?format=json" +
-                $"&source={_options.SourceId}",
-                cancellationToken);
+        var normalizedCode = indicatorCode
+            .Trim()
+            .ToUpperInvariant();
 
-        return result.Data
-            .Select(MapIndicator)
-            .FirstOrDefault();
+        var indicators = await GetIndicatorsAsync(
+            cancellationToken);
+
+        return indicators.FirstOrDefault(indicator =>
+            string.Equals(
+                indicator.Code,
+                normalizedCode,
+                StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task<IndicatorSeries> GetObservationsAsync(
@@ -303,23 +306,61 @@ public sealed class WorldBankApiClient
         }
     }
 
+
     private static void ThrowIfApiError(JsonElement root)
     {
-        var candidate = root;
-
-        if (root.ValueKind == JsonValueKind.Array &&
-            root.GetArrayLength() > 0)
+        if (root.ValueKind != JsonValueKind.Array ||
+            root.GetArrayLength() == 0)
         {
-            candidate = root[0];
+            return;
         }
 
-        if (candidate.ValueKind == JsonValueKind.Object &&
-            candidate.TryGetProperty("message", out var message))
+        var firstElement = root[0];
+
+        if (firstElement.ValueKind != JsonValueKind.Object ||
+            !firstElement.TryGetProperty(
+                "message", out var messages))
+        {
+            return;
+        }
+
+        if (messages.ValueKind != JsonValueKind.Array ||
+            messages.GetArrayLength() == 0)
         {
             throw new WorldBankApiException(
-                $"World Bank API error: {message.GetRawText()}");
+                "UNKNOWN",
+                "Unknown error",
+                "The World Bank returned an invalid error response.");
         }
+
+        var error = messages[0];
+
+        if (error.ValueKind != JsonValueKind.Object)
+        {
+            throw new WorldBankApiException(
+                "UNKNOWN",
+                "Unknown error",
+                "The World Bank returned an invalid error response.");
+        }
+
+        var errorCode = error.TryGetProperty("id", out var id)
+            ? id.ToString()
+            : "UNKNOWN";
+
+        var errorKey = error.TryGetProperty("key", out var key)
+            ? key.ToString()
+            : "Unknown error";
+
+        var errorMessage = error.TryGetProperty("value", out var value)
+            ? value.ToString()
+            : "An unknown World Bank API error occurred.";
+
+        throw new WorldBankApiException(
+            errorCode,
+            errorKey,
+            errorMessage);
     }
+
 
     private static string ValidateCountryCode(string value)
     {

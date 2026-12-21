@@ -18,7 +18,7 @@ public sealed class CountryTools(
     public async Task<IReadOnlyList<Country>> GetCountriesAsync(
         [Description(
             "Optional country name or country code to search for.")]
-        string? search = null,
+        string search = "",
 
         [Description(
             "Maximum number of countries to return. Default is 50.")]
