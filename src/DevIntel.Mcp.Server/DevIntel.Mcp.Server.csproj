@@ -8,6 +8,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\DevIntel.Infrastructure\DevIntel.Infrastructure.csproj" />
       <ProjectReference Include="..\DevIntel.Providers.WorldBank\DevIntel.Providers.WorldBank.csproj" />
     </ItemGroup>
 

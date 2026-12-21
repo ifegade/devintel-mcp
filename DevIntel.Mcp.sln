@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DevIntel.Sandbox", "sandbox
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DevIntel.Providers.WorldBank.Tests", "test\DevIntel.Providers.WorldBank.Tests\DevIntel.Providers.WorldBank.Tests.csproj", "{52DF1D42-9618-4800-8109-9B9A23BFB52E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DevIntel.Infrastructure", "src\DevIntel.Infrastructure\DevIntel.Infrastructure.csproj", "{6A219A3F-8042-44CE-B593-93F087171341}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -36,5 +38,9 @@ Global
 		{52DF1D42-9618-4800-8109-9B9A23BFB52E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{52DF1D42-9618-4800-8109-9B9A23BFB52E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{52DF1D42-9618-4800-8109-9B9A23BFB52E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6A219A3F-8042-44CE-B593-93F087171341}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6A219A3F-8042-44CE-B593-93F087171341}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6A219A3F-8042-44CE-B593-93F087171341}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6A219A3F-8042-44CE-B593-93F087171341}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
