@@ -2,13 +2,15 @@ using System.Diagnostics;
 using DevIntel.Application.Exception;
 using DevIntel.Mcp.Server.Abstractions;
 using DevIntel.Mcp.Server.Factory;
+using DevIntel.Mcp.Server.Observability;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
 namespace DevIntel.Mcp.Server.Execution;
 
 public sealed class McpToolExecutor(
-    ILogger<McpToolExecutor> logger)
+    ILogger<McpToolExecutor> logger,
+    McpTelemetry telemetry)
     : IMcpToolExecutor
 {
     public async Task<CallToolResult> ExecuteAsync<T>(
@@ -18,6 +20,13 @@ public sealed class McpToolExecutor(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         ArgumentNullException.ThrowIfNull(operation);
+        
+        using var activity = telemetry.ActivitySource
+            .StartActivity(
+                $"mcp.tool.{toolName}",
+                ActivityKind.Internal);
+
+        activity?.SetTag("mcp.tool.name", toolName);
 
         using var scope = logger.BeginScope(
             new Dictionary<string, object>
@@ -27,6 +36,14 @@ public sealed class McpToolExecutor(
 
         var stopwatch = Stopwatch.StartNew();
 
+        var tags = new TagList
+        {
+            { "mcp.tool.name", toolName }
+        };
+
+        telemetry.ToolInvocations.Add(1, tags);
+        telemetry.ActiveExecutions.Add(1, tags);
+        
         var outcome = "Unknown";
 
         logger.LogInformation(
@@ -45,7 +62,9 @@ public sealed class McpToolExecutor(
                 .CreateToolSuccess(result);
 
             outcome = "Success";
-
+            
+            activity?.SetStatus(ActivityStatusCode.Ok);
+            
             return response;
         }
         catch (OperationCanceledException)
@@ -53,6 +72,7 @@ public sealed class McpToolExecutor(
         {
             outcome = "Cancelled";
 
+            telemetry.ToolCancellations.Add(1, tags);
             logger.LogDebug(
                 "MCP tool execution cancelled: {ToolName}",
                 toolName);
@@ -137,7 +157,29 @@ public sealed class McpToolExecutor(
         finally
         {
             stopwatch.Stop();
+            var outcomeTags = new TagList
+            {
+                { "mcp.tool.name", toolName },
+                { "mcp.tool.outcome", outcome }
+            };
+            
+            if (outcome is not "Success" and not "cancelled")
+            {
+                telemetry.ToolFailures.Add(1, outcomeTags);
 
+                activity?.SetStatus(
+                    ActivityStatusCode.Error,
+                    outcome);
+            }
+            telemetry.ToolDuration.Record(
+                stopwatch.Elapsed.TotalMilliseconds,
+                outcomeTags);
+
+            telemetry.ActiveExecutions.Add(-1, tags);
+
+            activity?.SetTag(
+                "mcp.tool.outcome",
+                outcome);
             logger.LogInformation(
                 "MCP tool execution completed. " +
                 "Tool: {ToolName}, " +

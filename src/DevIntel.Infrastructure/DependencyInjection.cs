@@ -1,6 +1,7 @@
 using DevIntel.Application.Absractions;
 using DevIntel.Infrastructure.Caching;
 using DevIntel.Infrastructure.Configurations;
+using DevIntel.Infrastructure.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,6 +43,8 @@ public static class DependencyInjection
             options.MaximumKeyLength =
                 settings.MaximumKeyLength;
         });
+        
+        services.AddSingleton<CacheTelemetry>();
 
         services.AddSingleton<CachePolicy>();
 

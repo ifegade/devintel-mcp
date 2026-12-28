@@ -2,6 +2,7 @@ using System.Diagnostics;
 using DevIntel.Application.Absractions;
 using DevIntel.Application.Models;
 using DevIntel.Infrastructure.Configurations;
+using DevIntel.Infrastructure.Observability;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -13,7 +14,8 @@ public sealed class CachedDevelopmentDataProvider(
     HybridCache cache,
     CachePolicy policy,
     IOptions<CachingOptions> options,
-    ILogger<CachedDevelopmentDataProvider> logger)
+    ILogger<CachedDevelopmentDataProvider> logger,
+    CacheTelemetry telemetry)
     : IDevelopmentDataProvider
 {
     private readonly CachingOptions settings = options.Value;
@@ -25,29 +27,29 @@ public sealed class CachedDevelopmentDataProvider(
     {
         if (!settings.Enabled)
         {
-            LogCacheBypass(nameof(GetCountriesAsync));
+            RecordCacheBypass(CacheCategory.Countries);
 
             return await innerProvider.GetCountriesAsync(
                 cancellationToken);
         }
 
-        var key = CacheKeys.Countries(Prefix);
-
         var countries = await GetOrCreateAsync(
-            key,
-            async ct =>
+            category: CacheCategory.Countries,
+            key: CacheKeys.Countries(Prefix),
+            factory: async ct =>
             {
                 var result = await innerProvider
                     .GetCountriesAsync(ct);
 
                 return result.ToArray();
             },
-            policy.Countries,
+            entryOptions: policy.Countries,
+            tags:
             [
                 CacheTags.All(Prefix),
                 CacheTags.Countries(Prefix)
             ],
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         return Array.AsReadOnly(countries);
     }
@@ -56,33 +58,31 @@ public sealed class CachedDevelopmentDataProvider(
         string countryCode,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(countryCode);
-
         var normalizedCode = Normalize(countryCode);
 
         if (!settings.Enabled)
         {
-            LogCacheBypass(nameof(GetCountryAsync));
+            RecordCacheBypass(CacheCategory.Country);
 
             return await innerProvider.GetCountryAsync(
                 normalizedCode,
                 cancellationToken);
         }
 
-        var key = CacheKeys.Country(
-            Prefix,
-            normalizedCode);
-
         return await GetResourceAsync(
-            key,
-            ct => innerProvider.GetCountryAsync(
+            category: CacheCategory.Country,
+            key: CacheKeys.Country(
+                Prefix,
+                normalizedCode),
+            factory: ct => innerProvider.GetCountryAsync(
                 normalizedCode,
                 ct),
+            tags:
             [
                 CacheTags.All(Prefix),
                 CacheTags.Countries(Prefix)
             ],
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 
     public async Task<IReadOnlyList<EconomicIndicator>>
@@ -91,29 +91,29 @@ public sealed class CachedDevelopmentDataProvider(
     {
         if (!settings.Enabled)
         {
-            LogCacheBypass(nameof(GetIndicatorsAsync));
+            RecordCacheBypass(CacheCategory.Indicators);
 
             return await innerProvider.GetIndicatorsAsync(
                 cancellationToken);
         }
 
-        var key = CacheKeys.Indicators(Prefix);
-
         var indicators = await GetOrCreateAsync(
-            key,
-            async ct =>
+            category: CacheCategory.Indicators,
+            key: CacheKeys.Indicators(Prefix),
+            factory: async ct =>
             {
                 var result = await innerProvider
                     .GetIndicatorsAsync(ct);
 
                 return result.ToArray();
             },
-            policy.Indicators,
+            entryOptions: policy.Indicators,
+            tags:
             [
                 CacheTags.All(Prefix),
                 CacheTags.Indicators(Prefix)
             ],
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         return Array.AsReadOnly(indicators);
     }
@@ -122,30 +122,25 @@ public sealed class CachedDevelopmentDataProvider(
         string indicatorCode,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(indicatorCode);
-
         var normalizedCode = Normalize(indicatorCode);
 
         if (!settings.Enabled)
         {
-            LogCacheBypass(nameof(GetIndicatorAsync));
+            RecordCacheBypass(CacheCategory.Indicator);
 
             return await innerProvider.GetIndicatorAsync(
                 normalizedCode,
                 cancellationToken);
         }
 
-        var key = CacheKeys.Indicator(
-            Prefix,
-            normalizedCode);
-
         return await GetResourceAsync(
-            key,
-            async ct =>
+            category: CacheCategory.Indicator,
+            key: CacheKeys.Indicator(
+                Prefix,
+                normalizedCode),
+            factory: async ct =>
             {
                 // Reuse the cached indicator catalog.
-                // Avoid downloading the complete catalog again.
-
                 var indicators = await GetIndicatorsAsync(ct);
 
                 return indicators.FirstOrDefault(indicator =>
@@ -154,11 +149,12 @@ public sealed class CachedDevelopmentDataProvider(
                         normalizedCode,
                         StringComparison.OrdinalIgnoreCase));
             },
+            tags:
             [
                 CacheTags.All(Prefix),
                 CacheTags.Indicators(Prefix)
             ],
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 
     public async Task<IndicatorSeries> GetObservationsAsync(
@@ -198,7 +194,7 @@ public sealed class CachedDevelopmentDataProvider(
 
         if (!settings.Enabled)
         {
-            LogCacheBypass(nameof(GetObservationsAsync));
+            RecordCacheBypass(CacheCategory.Observations);
 
             return await innerProvider.GetObservationsAsync(
                 normalizedCountries,
@@ -227,23 +223,24 @@ public sealed class CachedDevelopmentDataProvider(
             endYear);
 
         var series = await GetOrCreateAsync(
-            key,
-            ct => innerProvider.GetObservationsAsync(
+            category: CacheCategory.Observations,
+            key: key,
+            factory: ct => innerProvider.GetObservationsAsync(
                 normalizedCountries,
                 normalizedIndicator,
                 startYear,
                 endYear,
                 ct),
-            policy.Observations,
+            entryOptions: policy.Observations,
+            tags:
             [
                 CacheTags.All(Prefix),
                 CacheTags.Observations(Prefix)
             ],
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
-        // Protect the cached observation collection from
-        // accidental mutation by consumers.
-
+        // Protect the cached observation collection
+        // from accidental mutation by consumers.
         return series with
         {
             Observations = Array.AsReadOnly(
@@ -251,90 +248,95 @@ public sealed class CachedDevelopmentDataProvider(
         };
     }
 
+
     private async Task<T> GetOrCreateAsync<T>(
+        CacheCategory category,
         string key,
         Func<CancellationToken, Task<T>> factory,
         HybridCacheEntryOptions entryOptions,
         string[] tags,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        using var activity = telemetry.ActivitySource
+            .StartActivity(
+                "cache.lookup",
+                ActivityKind.Internal);
+
+        // Explicitly capture the parent context.
+        var parentContext =
+            activity?.Context ??
+            Activity.Current?.Context ??
+            default;
+
+        var categoryName = category.ToString();
+
+        activity?.SetTag(
+            "cache.category",
+            categoryName);
 
         var stopwatch = Stopwatch.StartNew();
-        var factoryExecuted = 0;
-        var outcome = "UNKNOWN";
 
-        logger.LogInformation(
-            "Cache lookup started. Key: {CacheKey}",
-            key);
+        var metricTags = new TagList
+        {
+            { "cache.category", categoryName }
+        };
+
+        telemetry.Requests.Add(1, metricTags);
+
+        var factoryExecuted = 0;
+
+        var outcome = CacheLookupOutcome.Unknown;
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var result = await cache.GetOrCreateAsync<T>(
                 key,
                 async ct =>
                 {
                     Interlocked.Exchange(
-                        ref factoryExecuted,
-                        1);
+                        ref factoryExecuted, 1);
 
-                    logger.LogInformation(
-                        "Cache MISS. Executing factory. " +
-                        "Key: {CacheKey}",
-                        key);
-
-                    var factoryStopwatch =
-                        Stopwatch.StartNew();
-
-                    try
-                    {
-                        var value = await factory(ct);
-
-                        logger.LogInformation(
-                            "Cache factory completed. " +
-                            "Key: {CacheKey}, " +
-                            "Duration: {ElapsedMilliseconds}ms",
-                            key,
-                            factoryStopwatch.Elapsed
-                                .TotalMilliseconds);
-
-                        return value;
-                    }
-                    finally
-                    {
-                        factoryStopwatch.Stop();
-                    }
+                    return await ExecuteFactoryAsync(
+                        category,
+                        factory,
+                        parentContext,
+                        ct);
                 },
                 options: entryOptions,
                 tags: tags,
                 cancellationToken: cancellationToken);
 
-            outcome =
-                Volatile.Read(ref factoryExecuted) == 1
-                    ? "MISS"
-                    : "HIT_OR_COALESCED";
+            outcome = Volatile.Read(ref factoryExecuted) == 1
+                ? CacheLookupOutcome.FactoryExecuted
+                : CacheLookupOutcome.HitOrCoalesced;
+
+            activity?.SetStatus(ActivityStatusCode.Ok);
 
             return result;
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)
         {
-            outcome = "CANCELLED";
-
-            logger.LogDebug(
-                "Cache lookup cancelled. Key: {CacheKey}",
-                key);
+            outcome = CacheLookupOutcome.Cancelled;
 
             throw;
         }
         catch (Exception exception)
         {
-            outcome = "FAILED";
+            outcome = CacheLookupOutcome.Failed;
+
+            telemetry.Failures.Add(1, metricTags);
+
+            activity?.SetStatus(
+                ActivityStatusCode.Error,
+                outcome.ToString());
 
             logger.LogError(
                 exception,
-                "Cache lookup failed. Key: {CacheKey}",
-                key);
+                "Cache lookup failed for {CacheCategory}.",
+                category);
 
             throw;
         }
@@ -342,18 +344,141 @@ public sealed class CachedDevelopmentDataProvider(
         {
             stopwatch.Stop();
 
+            var outcomeTags = new TagList
+            {
+                { "cache.category", categoryName },
+                { "cache.outcome", outcome.ToString() }
+            };
+
+            telemetry.LookupDuration.Record(
+                stopwatch.Elapsed.TotalMilliseconds,
+                outcomeTags);
+
+            activity?.SetTag(
+                "cache.outcome",
+                outcome.ToString());
+
             logger.LogInformation(
                 "Cache lookup completed. " +
-                "Key: {CacheKey}, " +
-                "Outcome: {CacheOutcome}, " +
-                "Duration: {ElapsedMilliseconds}ms",
-                key,
+                "Category: {Category}, " +
+                "Outcome: {Outcome}, " +
+                "Duration: {Duration}ms",
+                category,
+                outcome,
+                stopwatch.Elapsed.TotalMilliseconds);
+        }
+    }
+
+
+
+    private async Task<T> ExecuteFactoryAsync<T>(
+        CacheCategory category,
+        Func<CancellationToken, Task<T>> factory,
+        ActivityContext parentContext,
+        CancellationToken cancellationToken)
+    {
+        using var activity = telemetry.ActivitySource
+            .StartActivity(
+                "cache.factory",
+                ActivityKind.Internal,
+                parentContext);
+
+        var categoryName = category.ToString();
+
+        activity?.SetTag(
+            "cache.category",
+            categoryName);
+
+        logger.LogDebug(
+            "Factory activity created: {Created}, " +
+            "Category: {Category}, " +
+            "TraceId: {TraceId}, " +
+            "SpanId: {SpanId}, " +
+            "ParentSpanId: {ParentSpanId}",
+            activity is not null,
+            category,
+            activity?.TraceId,
+            activity?.SpanId,
+            activity?.ParentSpanId);
+
+        var tags = new TagList
+        {
+            { "cache.category", categoryName }
+        };
+
+        var stopwatch = Stopwatch.StartNew();
+
+        telemetry.FactoryExecutions.Add(1, tags);
+        telemetry.ActiveFactories.Add(1, tags);
+
+        var outcome = CacheFactoryOutcome.Unknown;
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var result = await factory(cancellationToken);
+
+            outcome = CacheFactoryOutcome.Success;
+
+            activity?.SetStatus(ActivityStatusCode.Ok);
+
+            return result;
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            outcome = CacheFactoryOutcome.Cancelled;
+
+            logger.LogDebug(
+                "Cache factory cancelled. Category: {Category}",
+                category);
+
+            throw;
+        }
+        catch (Exception)
+        {
+            outcome = CacheFactoryOutcome.Failed;
+
+            activity?.SetStatus(
+                ActivityStatusCode.Error,
+                outcome.ToString());
+
+            throw;
+        }
+        finally
+        {
+            stopwatch.Stop();
+
+            telemetry.ActiveFactories.Add(-1, tags);
+
+            var outcomeTags = new TagList
+            {
+                { "cache.category", categoryName },
+                { "cache.outcome", outcome.ToString() }
+            };
+
+            telemetry.FactoryDuration.Record(
+                stopwatch.Elapsed.TotalMilliseconds,
+                outcomeTags);
+
+            activity?.SetTag(
+                "cache.outcome",
+                outcome.ToString());
+
+            logger.LogDebug(
+                "Cache factory completed. " +
+                "Category: {Category}, " +
+                "Outcome: {Outcome}, " +
+                "Duration: {Duration}ms",
+                category,
                 outcome,
                 stopwatch.Elapsed.TotalMilliseconds);
         }
     }
 
     private async Task<T?> GetResourceAsync<T>(
+        CacheCategory category,
         string key,
         Func<CancellationToken, Task<T?>> factory,
         string[] tags,
@@ -361,8 +486,9 @@ public sealed class CachedDevelopmentDataProvider(
         where T : class
     {
         var entry = await GetOrCreateAsync(
-            key,
-            async ct =>
+            category: category,
+            key: key,
+            factory: async ct =>
             {
                 var value = await factory(ct);
 
@@ -371,32 +497,53 @@ public sealed class CachedDevelopmentDataProvider(
                     logger.LogInformation(
                         "Resource not found. " +
                         "Caching negative result. " +
-                        "Key: {CacheKey}",
-                        key);
+                        "Category: {Category}",
+                        category);
                 }
 
                 return CacheEntry<T>.From(value);
             },
-            policy.Negative,
-            tags,
-            cancellationToken);
+            entryOptions: policy.Negative,
+            tags: tags,
+            cancellationToken: cancellationToken);
 
         if (!entry.Found)
         {
             logger.LogDebug(
-                "Resource unavailable. Key: {CacheKey}",
-                key);
+                "Resource unavailable. Category: {Category}",
+                category);
         }
 
         return entry.Value;
     }
 
-    private void LogCacheBypass(string operation)
+    private void RecordCacheBypass(CacheCategory category)
     {
-        logger.LogInformation(
+        var categoryName = category.ToString();
+
+        using var activity = telemetry.ActivitySource
+            .StartActivity(
+                "cache.bypass",
+                ActivityKind.Internal);
+
+        activity?.SetTag(
+            "cache.category",
+            categoryName);
+
+        activity?.SetTag(
+            "cache.outcome",
+            "Bypassed");
+
+        telemetry.Bypasses.Add(
+            1,
+            new KeyValuePair<string, object?>(
+                "cache.category",
+                categoryName));
+
+        logger.LogDebug(
             "Cache bypassed because caching is disabled. " +
-            "Operation: {Operation}",
-            operation);
+            "Category: {Category}",
+            category);
     }
 
     private static string Normalize(string value)
