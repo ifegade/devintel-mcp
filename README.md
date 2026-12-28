@@ -10,10 +10,12 @@ The server exposes country discovery, indicator discovery and metadata, and hist
 - Economic indicator search by code or name.
 - Indicator metadata, including definition, unit, and source information.
 - Historical annual observations for one indicator and up to 20 countries.
+- Deterministic growth analysis with absolute change, percentage growth, CAGR, and year-over-year growth.
 - Completeness status and explicit missing-observation information.
 - HTTP MCP transport at `/mcp`.
 - Hybrid caching for catalogs, metadata, observations, and negative lookups.
 - Resilient World Bank HTTP access with retries, timeouts, jitter, and a circuit breaker.
+- OpenTelemetry traces, metrics, and logs exported to an OTLP collector.
 - Startup validation for provider and caching configuration.
 
 ## Requirements
@@ -102,6 +104,29 @@ A typical discovery flow is:
 3. Call `get_indicator_metadata` to understand the indicator before interpreting values.
 4. Call `get_indicator_observations` for the required countries and year range.
 
+### `calculate_indicator_growth`
+
+Calculates growth for a supported World Bank indicator over at least two years.
+
+- `countryCodes`: one to twenty two-letter or three-letter country codes.
+- `indicatorCode`: a supported World Bank indicator code.
+- `startYear`: first year, inclusive.
+- `endYear`: last year, inclusive and later than `startYear`.
+
+The result includes each country's absolute change, total percentage growth, compound annual growth rate (CAGR), year-over-year values, completeness status, and methodology limitations. Missing observations are excluded rather than replaced with zero.
+
+Supported indicator codes are:
+
+- `NY.GDP.MKTP.CD` — GDP in current US dollars
+- `NY.GDP.MKTP.KD` — GDP in constant local currency units
+- `NY.GDP.PCAP.CD` — GDP per capita in current US dollars
+- `NY.GDP.PCAP.KD` — GDP per capita in constant local currency units
+- `SP.POP.TOTL` — total population
+- `NE.EXP.GNFS.CD` — exports of goods and services in current US dollars
+- `NE.IMP.GNFS.CD` — imports of goods and services in current US dollars
+
+For real economic growth, prefer constant-price indicators such as `NY.GDP.MKTP.KD`. Nominal GDP and trade indicators do not remove the effects of inflation or exchange-rate changes.
+
 ## Configuration
 
 Configuration is read from `src/DevIntel.Mcp.Server/appsettings.json` and can be overridden using the normal ASP.NET Core configuration providers, such as `appsettings.Development.json` or environment variables.
@@ -165,6 +190,24 @@ Defaults are:
 
 All expiration values, the key prefix, payload limit, and key limit are validated at startup. `Enabled` is available for policy configuration; the cache decorator is registered as part of the infrastructure composition.
 
+## Observability
+
+The server exports OpenTelemetry:
+
+- traces for MCP tool execution, ASP.NET Core requests, HTTP clients, and cache operations;
+- metrics for MCP/cache activity, ASP.NET Core, HTTP clients, and the .NET runtime;
+- logs with scopes, formatted messages, and parsed state values.
+
+The `http` launch profile sends OTLP data to `http://localhost:4317` using gRPC. Override the collector by setting standard OpenTelemetry environment variables, for example:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
+OTEL_EXPORTER_OTLP_PROTOCOL=grpc \
+dotnet run --project src/DevIntel.Mcp.Server
+```
+
+The OTLP export settings do not prevent the MCP server from starting when no collector is running.
+
 ## Architecture
 
 The solution is organized as a small layered application:
@@ -190,6 +233,11 @@ IDevelopmentDataProvider
                     |
                     v
             https://api.worldbank.org/v2/
+
+DevIntel.Analytics
+    |  growth calculations and indicator analysis policy
+    v
+calculate_indicator_growth MCP tool
 ```
 
 ### `DevIntel.Mcp.Server`
@@ -199,6 +247,10 @@ This is the executable host and MCP adapter. `Program.cs` creates the ASP.NET Co
 ### `DevIntel.Application`
 
 This layer contains provider abstractions, application models, and use-case logic. `IndicatorObservationService` validates requests, resolves country codes and indicator metadata, enforces the maximum request size, and calculates the result status and completeness from the returned series. Because it depends on `IDevelopmentDataProvider`, the application layer does not depend directly on the World Bank API.
+
+### `DevIntel.Analytics`
+
+This layer calculates country growth from observations while keeping missing data out of the calculations. It computes absolute change, total percentage growth, CAGR, and year-over-year growth, and it exposes indicator-specific limitations through `IndicatorAnalysisPolicy`.
 
 ### `DevIntel.Providers.WorldBank`
 
@@ -216,7 +268,8 @@ The application layer owns the `IDevelopmentDataProvider` abstraction. The World
 WorldBankApiClient -> IDevelopmentDataProvider
 CachedDevelopmentDataProvider -> IDevelopmentDataProvider
 IndicatorObservationService -> IDevelopmentDataProvider
-MCP tools -> application services and IDevelopmentDataProvider
+IndicatorAnalyticsService -> IIndicatorObservationService
+MCP tools -> application, analytics, and infrastructure services
 ```
 
 This arrangement makes the application logic testable with a fake provider and allows another data source to be added by implementing the same abstraction and registering it in the composition root.
@@ -226,12 +279,15 @@ This arrangement makes the application logic testable with a fake provider and a
 ```text
 src/
   DevIntel.Application/          Use cases, abstractions, models, validation
+  DevIntel.Analytics/           Growth calculations and analysis policy
   DevIntel.Infrastructure/      Caching and cross-cutting infrastructure
   DevIntel.Mcp.Server/           ASP.NET Core host and MCP tools
   DevIntel.Providers.WorldBank/ World Bank API adapter and contracts
 sandbox/
   DevIntel.Sandbox/              Local experimentation project
 test/
+  DevIntel.Analytics.Tests/
+                                  Growth calculator tests
   DevIntel.Providers.WorldBank.Tests/
                                   Provider tests and HTTP test doubles
 ```
