@@ -6,4 +6,8 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
+    <ItemGroup>
+      <ProjectReference Include="..\DevIntel.Application\DevIntel.Application.csproj" />
+    </ItemGroup>
+
 </Project>

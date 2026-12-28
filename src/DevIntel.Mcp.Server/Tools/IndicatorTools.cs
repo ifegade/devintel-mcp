@@ -3,6 +3,7 @@ using System.ComponentModel;
 using DevIntel.Application.Absractions;
 using DevIntel.Application.Exception;
 using DevIntel.Application.Models;
+using DevIntel.Mcp.Server.Abstractions;
 using DevIntel.Mcp.Server.Contracts;
 using DevIntel.Mcp.Server.Factory;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ namespace DevIntel.Mcp.Server.Tools;
 public sealed class IndicatorTools(
     IDevelopmentDataProvider provider,
     IIndicatorObservationService indicatorObservationService,
+    IMcpToolExecutor executor,
     ILogger<IndicatorTools> logger)
 {
     private const int DefaultSearchLimit = 20;
@@ -43,7 +45,7 @@ public sealed class IndicatorTools(
 
         CancellationToken cancellationToken = default)
     {
-        return ExecuteAsync(
+        return executor.ExecuteAsync(
             "search_indicators",
             async ct =>
             {
@@ -135,7 +137,7 @@ public sealed class IndicatorTools(
 
         CancellationToken cancellationToken = default)
     {
-        return ExecuteAsync(
+        return executor.ExecuteAsync(
             "get_indicator_metadata",
             async ct =>
             {
@@ -151,16 +153,12 @@ public sealed class IndicatorTools(
                     ct);
 
                 return indicator ??
-                    throw new ResourceNotFoundException(
-                        "Indicator",
-                        normalizedCode);
+                       throw new ResourceNotFoundException(
+                           "Indicator",
+                           normalizedCode);
             },
             cancellationToken);
     }
-
-    // ---------------------------------------------------------
-    // GET INDICATOR OBSERVATIONS
-    // ---------------------------------------------------------
 
     [McpServerTool(
         Name = "get_indicator_observations",
@@ -198,7 +196,7 @@ public sealed class IndicatorTools(
 
         CancellationToken cancellationToken = default)
     {
-        return ExecuteAsync(
+        return executor.ExecuteAsync(
             "get_indicator_observations",
             async ct =>
             {
@@ -226,102 +224,5 @@ public sealed class IndicatorTools(
             },
             cancellationToken);
     }
-
-
-    private async Task<CallToolResult> ExecuteAsync<T>(
-        string toolName,
-        Func<CancellationToken, Task<T>> operation,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var result = await operation(cancellationToken);
-
-            return McpToolResultFactory.CreateToolSuccess(result);
-        }
-        catch (OperationCanceledException)
-            when (cancellationToken.IsCancellationRequested)
-        {
-            logger.LogDebug(
-                "MCP tool {ToolName} was cancelled",
-                toolName);
-
-            throw;
-        }
-        catch (ResourceNotFoundException exception)
-        {
-            logger.LogInformation(
-                "Resource not found in tool {ToolName}: {Message}",
-                toolName,
-                exception.Message);
-
-            return HandleResourceNotFound(exception);
-        }
-        catch (ArgumentException exception)
-        {
-            logger.LogWarning(
-                "Invalid request for tool {ToolName}: {Message}",
-                toolName,
-                exception.Message);
-
-            return McpToolResultFactory.CreateToolError(
-                exception.Message);
-        }
-        catch (DataIntegrityException exception)
-        {
-            logger.LogError(
-                exception,
-                "Data integrity failure in tool {ToolName}",
-                toolName);
-
-            return McpToolResultFactory.CreateToolError(
-                "The data provider returned inconsistent data. " +
-                "A reliable result cannot be produced.");
-        }
-        catch (HttpRequestException exception)
-        {
-            logger.LogError(
-                exception,
-                "External data request failed in tool {ToolName}",
-                toolName);
-
-            return McpToolResultFactory.CreateToolError(
-                "The external data request failed. " +
-                "Data could not be retrieved.");
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(
-                exception,
-                "Unexpected failure in tool {ToolName}",
-                toolName);
-
-            return McpToolResultFactory.CreateToolError(
-                "An unexpected error occurred while executing " +
-                "the requested tool.");
-        }
-    }
-
-    private static CallToolResult HandleResourceNotFound(
-        ResourceNotFoundException exception)
-    {
-        var guidance = exception.ResourceType switch
-        {
-            "Indicator" =>
-                "Use search_indicators to discover " +
-                "a valid indicator code.",
-
-            "Country" =>
-                "Use get_countries to discover " +
-                "a valid country code.",
-
-            _ =>
-                "Verify the requested resource identifier."
-        };
-
-        return McpToolResultFactory.CreateToolError(
-            $"{exception.Message} {guidance}");
-    }
 }
+

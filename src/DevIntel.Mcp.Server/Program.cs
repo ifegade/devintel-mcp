@@ -1,8 +1,10 @@
 ﻿
+using DevIntel.Analytics;
 using DevIntel.Application;
 using DevIntel.Application.Absractions;
 using DevIntel.Application.Services;
 using DevIntel.Infrastructure;
+using DevIntel.Mcp.Server;
 using DevIntel.Providers.WorldBank;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +23,9 @@ builder.Services.AddWorldBankProvider(
 builder.Services.AddInfrastructure(
     builder.Configuration);
 
+builder.Services.AddAnalytics();
+
+builder.Services.AddMcpInfrastructure();
 // Register MCP server and discover tools.
 builder.Services
     .AddMcpServer()
