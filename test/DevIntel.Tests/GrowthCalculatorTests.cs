@@ -1,7 +1,7 @@
 using DevIntel.Analytics.Calculators;
 using DevIntel.Analytics.Models;
 
-namespace DevIntel.Analytics.Tests;
+namespace DevIntel.Tests;
 
 public sealed class GrowthCalculatorTests
 {

@@ -7,6 +7,7 @@ using DevIntel.Infrastructure;
 using DevIntel.Mcp.Server;
 using DevIntel.Mcp.Server.Observability;
 using DevIntel.Providers.WorldBank;
+using DevIntel.Semantics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -22,6 +23,8 @@ builder.Services.AddWorldBankProvider(
 
 builder.Services.AddInfrastructure(
     builder.Configuration);
+
+builder.Services.AddSemantics();
 
 builder.Services.AddAnalytics();
 

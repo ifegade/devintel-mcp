@@ -25,6 +25,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\..\src\DevIntel.Analytics\DevIntel.Analytics.csproj" />
+      <ProjectReference Include="..\..\src\DevIntel.Semantics\DevIntel.Semantics.csproj" />
     </ItemGroup>
 
 </Project>

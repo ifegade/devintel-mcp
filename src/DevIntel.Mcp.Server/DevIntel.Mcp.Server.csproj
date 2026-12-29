@@ -11,6 +11,7 @@
       <ProjectReference Include="..\DevIntel.Analytics\DevIntel.Analytics.csproj" />
       <ProjectReference Include="..\DevIntel.Infrastructure\DevIntel.Infrastructure.csproj" />
       <ProjectReference Include="..\DevIntel.Providers.WorldBank\DevIntel.Providers.WorldBank.csproj" />
+      <ProjectReference Include="..\DevIntel.Semantics\DevIntel.Semantics.csproj" />
     </ItemGroup>
 
     <ItemGroup>
